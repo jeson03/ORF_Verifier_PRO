@@ -42,14 +42,15 @@ describe('translator', () => {
         it('should label forward frames correctly', () => {
             const { frames } = generateSixFrames('ATGGCC');
             expect(frames[0].label).toContain('正链');
-            expect(frames[0].label).toContain('框1');
-            expect(frames[1].label).toContain('框2');
-            expect(frames[2].label).toContain('框3');
+            expect(frames[0].label).toContain('+1');
+            expect(frames[1].label).toContain('+2');
+            expect(frames[2].label).toContain('+3');
         });
 
         it('should label reverse frames correctly', () => {
             const { frames } = generateSixFrames('ATGGCC');
             expect(frames[3].label).toContain('反链');
+            expect(frames[3].label).toContain('−1');
             expect(frames[3].cssClass).toBe('reverse-1');
         });
 

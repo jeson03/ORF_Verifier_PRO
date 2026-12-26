@@ -4,6 +4,9 @@ import {
     cleanAASequence,
     reverseComplement,
     highlightAA,
+    highlightAAWithRange,
+    findLongestORF,
+    escapeHtml,
 } from '../src/core/dna-utils.js';
 
 describe('dna-utils', () => {
@@ -70,6 +73,48 @@ describe('dna-utils', () => {
 
         it('should leave other letters unchanged', () => {
             expect(highlightAA('ALG')).toBe('ALG');
+        });
+    });
+
+    describe('highlightAAWithRange', () => {
+        it('should wrap matched range in mark tag', () => {
+            const html = highlightAAWithRange('AAMEEPZZ', 2, 4);
+            expect(html).toContain('<mark class="match-highlight">');
+            expect(html).toContain('EEP</mark>');
+        });
+
+        it('should fallback to highlightAA when range is invalid', () => {
+            expect(highlightAAWithRange('MAT', -1, 0)).toBe(highlightAA('MAT'));
+        });
+    });
+
+    describe('findLongestORF', () => {
+        it('should detect longest closed ORF from M to *', () => {
+            expect(findLongestORF('AAMAA*MGGGGG*')).toEqual({
+                start: 6,
+                end: 13,
+                length: 6,
+                hasStop: true,
+            });
+        });
+
+        it('should handle open ORF without stop codon', () => {
+            expect(findLongestORF('AAMGGGG')).toEqual({
+                start: 2,
+                end: 7,
+                length: 5,
+                hasStop: false,
+            });
+        });
+
+        it('should return null when no M exists', () => {
+            expect(findLongestORF('AAAGGG*')).toBeNull();
+        });
+    });
+
+    describe('escapeHtml', () => {
+        it('should escape HTML special characters', () => {
+            expect(escapeHtml('<script>"x"</script>')).toBe('&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
         });
     });
 });

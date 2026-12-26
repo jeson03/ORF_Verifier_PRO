@@ -1,7 +1,7 @@
 {
   "name": "orf-verifier-pro",
   "version": "2.0.0",
-  "description": "基因暗码解析终端 — DNA六框翻译与IGV序列比对工具",
+  "description": "DNA 六框翻译与蛋白片段定位工作台",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,7 +35,7 @@
   "license": "GPL-3.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jeson03/Jeson.github.io"
+    "url": "https://github.com/jeson03/ORF_Verifier_PRO.git"
   },
   "engines": {
     "node": ">=18"

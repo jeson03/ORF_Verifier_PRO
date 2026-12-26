@@ -81,21 +81,36 @@ function createToast(message, type) {
         opacity: '0',
         transform: 'translateX(40px)',
         transition: 'opacity 0.3s ease, transform 0.3s ease',
-        maxWidth: '420px',
+        maxWidth: 'min(420px, calc(100vw - 32px))',
         wordBreak: 'break-word',
     });
 
-    el.innerHTML = `
-        <span style="font-size:1.2em;flex-shrink:0;">${ICONS[type]}</span>
-        <span style="flex:1;">${message}</span>
-        <button
-            style="
-                background:none;border:none;color:#8899aa;cursor:pointer;
-                font-size:1.1em;padding:0 4px;flex-shrink:0;line-height:1;
-            "
-            aria-label="关闭通知"
-        >✕</button>
-    `;
+    const iconSpan = document.createElement('span');
+    iconSpan.style.fontSize = '1.2em';
+    iconSpan.style.flexShrink = '0';
+    iconSpan.textContent = ICONS[type];
+
+    const msgSpan = document.createElement('span');
+    msgSpan.style.flex = '1';
+    msgSpan.textContent = message;
+
+    const closeButton = document.createElement('button');
+    closeButton.setAttribute('aria-label', '关闭通知');
+    Object.assign(closeButton.style, {
+        background: 'none',
+        border: 'none',
+        color: '#8899aa',
+        cursor: 'pointer',
+        fontSize: '1.1em',
+        padding: '0 4px',
+        flexShrink: '0',
+        lineHeight: '1',
+    });
+    closeButton.textContent = '✕';
+
+    el.appendChild(iconSpan);
+    el.appendChild(msgSpan);
+    el.appendChild(closeButton);
 
     container.appendChild(el);
 

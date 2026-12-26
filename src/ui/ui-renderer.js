@@ -1,4 +1,4 @@
-import { highlightAA } from '../core/dna-utils.js';
+import { highlightAA, highlightAAWithRange, findLongestORF } from '../core/dna-utils.js';
 import { generateSixFrames } from '../core/translator.js';
 
 let lastSixFrameResults = [];
@@ -7,14 +7,48 @@ export function getLastResults() {
     return lastSixFrameResults;
 }
 
+export function setWorkflowStage(stage) {
+    const steps = Array.from(document.querySelectorAll('.workflow-step'));
+    steps.forEach((step, index) => {
+        step.classList.toggle('active', index + 1 === stage);
+        step.classList.toggle('completed', index + 1 < stage);
+    });
+    document.querySelectorAll('.step-connector').forEach((connector, index) => {
+        connector.classList.toggle('completed', index + 1 < stage);
+    });
+}
+
 export function updateStats(aaLength, dnaLength) {
-    const statAmino = document.querySelector('.guide-stat-item:nth-child(2) .guide-stat-num');
-    const statBase = document.querySelector('.guide-stat-item:nth-child(3) .guide-stat-num');
-    if (statAmino) statAmino.textContent = aaLength;
-    if (statBase) statBase.textContent = dnaLength;
+    const statNumbers = document.querySelectorAll('.guide-stat-num');
+    if (statNumbers[0]) statNumbers[0].textContent = aaLength.toLocaleString();
+    if (statNumbers[1]) statNumbers[1].textContent = dnaLength.toLocaleString();
+    const sequenceMeta = document.getElementById('sequenceMeta');
+    if (sequenceMeta) {
+        sequenceMeta.textContent = dnaLength ? `${dnaLength.toLocaleString()} bp · ${aaLength.toLocaleString()} aa（最长框）` : '尚未输入序列';
+    }
 
     const statusRight = document.querySelector('.statusbar span:last-child');
-    if (statusRight) statusRight.textContent = `✅ 6框翻译成功 · 总氨基酸数：${aaLength}`;
+    if (statusRight) {
+        if (dnaLength === 0) {
+            statusRight.textContent = '⚪ 等待输入 DNA 序列';
+        } else {
+            statusRight.textContent = `✅ 6框翻译完成 · 最长框氨基酸数：${aaLength.toLocaleString()}`;
+        }
+    }
+}
+
+export function updateCurrentFragment(text) {
+    const el = document.getElementById('currentFragmentInfo');
+    if (el) {
+        el.textContent = `📍 当前片段：${text}`;
+    }
+}
+
+export function updateStatusLeft(text) {
+    const statusLeft = document.querySelector('.statusbar span:first-child');
+    if (statusLeft) {
+        statusLeft.textContent = text;
+    }
 }
 
 /**
@@ -59,7 +93,23 @@ function createOrfRow(frame, idx) {
     // 标签
     const labelSpan = document.createElement('span');
     labelSpan.className = 'orf-label';
-    labelSpan.textContent = frame.label;
+    const isReverse = idx >= 3;
+    const frameNumber = (idx % 3) + 1;
+    labelSpan.textContent = isReverse ? '反链' : '正链';
+    labelSpan.className = 'orf-label frame-strand';
+    labelSpan.setAttribute('aria-label', `${isReverse ? '反链' : '正链'}阅读框 ${frameNumber}`);
+
+    const directionSpan = document.createElement('span');
+    directionSpan.className = `frame-direction ${isReverse ? 'reverse' : 'forward'}`;
+    directionSpan.setAttribute('aria-hidden', 'true');
+    directionSpan.innerHTML = isReverse
+        ? '<svg viewBox="0 0 18 14"><path d="M15 7H3m4-4L3 7l4 4"/></svg>'
+        : '<svg viewBox="0 0 18 14"><path d="M3 7h12m-4-4 4 4-4 4"/></svg>';
+
+    const frameIndex = document.createElement('span');
+    frameIndex.className = `frame-index ${isReverse ? 'reverse' : 'forward'}`;
+    frameIndex.textContent = `${isReverse ? '−' : '+'}${frameNumber}`;
+
     // 点击标签也可以折叠/展开
     labelSpan.style.cursor = 'pointer';
     labelSpan.title = '点击折叠/展开';
@@ -77,18 +127,43 @@ function createOrfRow(frame, idx) {
     const seqWrap = document.createElement('span');
     seqWrap.className = 'orf-seq-wrap';
 
+    const longestORF = findLongestORF(frame.aaSequence);
+    if (longestORF && longestORF.length >= 10) {
+        const metaSpan = document.createElement('span');
+        metaSpan.className = 'orf-meta';
+        const statusLabel = longestORF.hasStop ? '完整' : '开放';
+        metaSpan.textContent = `最长${statusLabel} ORF: ${longestORF.length} aa (${longestORF.start + 1}-${longestORF.end})`;
+        seqWrap.appendChild(metaSpan);
+    }
+
     const seqSpan = document.createElement('span');
     seqSpan.className = 'orf-seq';
     seqSpan.innerHTML = highlighted;
     seqWrap.appendChild(seqSpan);
 
-    rowDiv.appendChild(radio);
-    rowDiv.appendChild(collapseBtn);
-    rowDiv.appendChild(labelSpan);
+    const headerWrap = document.createElement('span');
+    headerWrap.className = 'orf-row-header';
+    headerWrap.appendChild(radio);
+    headerWrap.appendChild(collapseBtn);
+    headerWrap.appendChild(directionSpan);
+    headerWrap.appendChild(labelSpan);
+    headerWrap.appendChild(frameIndex);
+
+    rowDiv.appendChild(headerWrap);
     rowDiv.appendChild(previewSpan);
     rowDiv.appendChild(seqWrap);
 
     return rowDiv;
+}
+
+function updateToggleAllButton(container) {
+    const rows = container.querySelectorAll('.orf-row');
+    const toggleAllBtn = container.querySelector('.orf-toggle-all');
+    if (!toggleAllBtn || rows.length === 0) {
+        return;
+    }
+    const hasExpanded = Array.from(rows).some((row) => !row.classList.contains('collapsed'));
+    toggleAllBtn.textContent = hasExpanded ? '折叠全部' : '展开全部';
 }
 
 /**
@@ -99,6 +174,10 @@ function toggleSingleFrame(rowDiv, collapseBtn) {
     collapseBtn.innerHTML = isCollapsed ? '▶' : '▼';
     collapseBtn.title = isCollapsed ? '点击展开' : '点击折叠';
     rowDiv.querySelector('.orf-label').title = isCollapsed ? '点击展开' : '点击折叠';
+    const container = rowDiv.closest('.card');
+    if (container) {
+        updateToggleAllButton(container);
+    }
 }
 
 /**
@@ -132,17 +211,18 @@ function toggleAllFrames(container) {
     // 更新全局按钮文字
     const toggleAllBtn = container.querySelector('.orf-toggle-all');
     if (toggleAllBtn) {
-        toggleAllBtn.textContent = targetCollapsed ? '📂 全部展开' : '📁 全部折叠';
+        toggleAllBtn.textContent = targetCollapsed ? '展开全部' : '折叠全部';
     }
 }
 
 export function renderSixFrame(rawInput) {
     const { dna, frames } = generateSixFrames(rawInput);
     lastSixFrameResults = frames;
+    setWorkflowStage(frames.length ? 2 : 1);
     window.ORF = window.ORF || {};
     window.ORF.lastSixFrameResults = frames;
 
-    const container = document.querySelector('.main-panel .card:last-child');
+    const container = document.getElementById('translationCard');
     if (!container) return;
 
     // 保存并重建 card 内容
@@ -156,7 +236,7 @@ export function renderSixFrame(rawInput) {
         // 在标题上追加全局折叠按钮
         const toggleAllBtn = document.createElement('button');
         toggleAllBtn.className = 'orf-toggle-all';
-        toggleAllBtn.textContent = '📁 全部折叠';
+        toggleAllBtn.textContent = '折叠全部';
         toggleAllBtn.title = '折叠/展开全部翻译框';
         toggleAllBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -167,6 +247,14 @@ export function renderSixFrame(rawInput) {
     }
 
     if (frames.length === 0) {
+        const toggleAllBtn = container.querySelector('.orf-toggle-all');
+        if (toggleAllBtn) {
+            toggleAllBtn.style.display = 'none';
+        }
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'orf-empty-hint';
+        emptyHint.textContent = '请在上方输入 DNA 序列、加载示例或搜索基因以查看六框翻译结果。';
+        container.appendChild(emptyHint);
         updateStats(0, 0);
         return;
     }
@@ -176,7 +264,7 @@ export function renderSixFrame(rawInput) {
     selectRow.className = 'orf-select-row';
     selectRow.innerHTML = `
         <label class="orf-radio-label">
-            <input type="radio" name="orfSelect" value="" checked> 🔄 自动（扫描所有框）
+            <input type="radio" name="orfSelect" value="" checked> 自动 · 搜索全部 6 框
         </label>
     `;
     container.appendChild(selectRow);
@@ -187,20 +275,45 @@ export function renderSixFrame(rawInput) {
         container.appendChild(rowDiv);
     });
 
-    updateStats(frames[0].aaSequence.length, dna.length);
+    updateStats(Math.max(...frames.map((frame) => frame.aaSequence.length)), dna.length);
 }
 
 /**
- * 比对成功后：自动展开匹配的翻译框并高亮闪烁 5 秒
+ * 清除所有翻译框中的匹配片段高亮
+ */
+export function clearMatchHighlights() {
+    document.querySelectorAll('.orf-row').forEach((row) => {
+        row.classList.remove('match-flash');
+        const idx = parseInt(row.dataset.frameIdx, 10);
+        const seqSpan = row.querySelector('.orf-seq');
+        if (seqSpan && lastSixFrameResults[idx]) {
+            seqSpan.innerHTML = highlightAA(lastSixFrameResults[idx].aaSequence);
+        }
+    });
+}
+
+/**
+ * 比对成功后：展开匹配阅读框并持续标出匹配片段
  * @param {number} frameIdx - 匹配的框索引 (0-5)
  * @param {number} matchStart - 匹配在序列中的起始位置 (0-based)
  * @param {number} matchLength - 匹配片段长度
  */
 export function flashMatchingFrame(frameIdx, matchStart, matchLength) {
-    const row = document.querySelector(`.orf-row[data-frame-idx="${frameIdx}"]`);
-    if (!row) return;
+    clearMatchHighlights();
 
-    // 1) 自动展开
+    const row = document.querySelector(`.orf-row[data-frame-idx="${frameIdx}"]`);
+    if (!row) {
+        return;
+    }
+
+    // 1) 在序列内精准高亮匹配片段
+    const frame = lastSixFrameResults[frameIdx];
+    const seqSpan = row.querySelector('.orf-seq');
+    if (frame && seqSpan) {
+        seqSpan.innerHTML = highlightAAWithRange(frame.aaSequence, matchStart, matchLength);
+    }
+
+    // 2) 自动展开
     const wasCollapsed = row.classList.contains('collapsed');
     if (wasCollapsed) {
         row.classList.remove('collapsed');
@@ -210,17 +323,15 @@ export function flashMatchingFrame(frameIdx, matchStart, matchLength) {
             btn.title = '点击折叠';
         }
         const label = row.querySelector('.orf-label');
-        if (label) label.title = '点击折叠';
+        if (label) {
+            label.title = '点击折叠';
+        }
+        const container = row.closest('.card');
+        if (container) {
+            updateToggleAllButton(container);
+        }
     }
 
-    // 2) 滚动到视口
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-    // 3) 添加闪烁动画
+    // 保持结果卡片在视野内，用户可通过“查看翻译位置”主动跳转
     row.classList.add('match-flash');
-
-    // 4) 5 秒后移除
-    setTimeout(() => {
-        row.classList.remove('match-flash');
-    }, 5000);
 }

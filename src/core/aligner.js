@@ -1,36 +1,53 @@
-import { cleanAASequence } from './dna-utils.js';
-import { getLastResults, flashMatchingFrame } from '../ui/ui-renderer.js';
+import { cleanAASequence, cleanSequence, escapeHtml } from './dna-utils.js';
+import {
+    getLastResults,
+    flashMatchingFrame,
+    clearMatchHighlights,
+    setWorkflowStage,
+} from '../ui/ui-renderer.js';
 import { toast } from '../ui/toast.js';
+
+const HTML2CANVAS_CDN =
+    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+
+let html2canvasPromise = null;
+
+function loadHtml2Canvas() {
+    if (typeof window.html2canvas === 'function') {
+        return Promise.resolve(window.html2canvas);
+    }
+    if (html2canvasPromise) {
+        return html2canvasPromise;
+    }
+    html2canvasPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = HTML2CANVAS_CDN;
+        script.async = true;
+        script.onload = () => {
+            if (typeof window.html2canvas === 'function') {
+                resolve(window.html2canvas);
+            } else {
+                html2canvasPromise = null;
+                reject(new Error('html2canvas 加载异常'));
+            }
+        };
+        script.onerror = () => {
+            html2canvasPromise = null;
+            reject(new Error('截图组件加载失败，请检查网络连接'));
+        };
+        document.head.appendChild(script);
+    });
+    return html2canvasPromise;
+}
 
 window.lastComparison = null;
 
-function compareAASequences(seq1, seq2) {
-    const len = Math.min(seq1.length, seq2.length);
-    let matchCount = 0;
-    const alignment = [];
-    for (let i = 0; i < len; i++) {
-        const aa1 = seq1[i];
-        const aa2 = seq2[i];
-        const isMatch = aa1 === aa2;
-        if (isMatch) matchCount++;
-        alignment.push({ pos: i + 1, target: aa1, query: aa2, match: isMatch });
-    }
-    const extraTarget = seq1.slice(len);
-    const extraQuery = seq2.slice(len);
-    return {
-        matchCount,
-        total: seq1.length,
-        percentage: seq1.length > 0 ? ((matchCount / seq1.length) * 100).toFixed(1) : 0,
-        alignment,
-        extraTarget,
-        extraQuery,
-    };
-}
-
-function findBestSubstringMatch(shortSeq, longSeq) {
+export function findBestSubstringMatch(shortSeq, longSeq) {
     const shortLen = shortSeq.length;
     const longLen = longSeq.length;
-    if (shortLen === 0 || longLen === 0) return { start: 0, matches: 0, alignment: [] };
+    if (shortLen === 0 || longLen === 0) {
+        return { start: 0, matches: 0, alignment: [] };
+    }
     if (shortLen >= longLen) {
         const alignment = [];
         let matches = 0;
@@ -38,7 +55,9 @@ function findBestSubstringMatch(shortSeq, longSeq) {
             const aaShort = shortSeq[i] || '';
             const aaLong = longSeq[i] || '';
             const isMatch = aaShort === aaLong;
-            if (isMatch) matches++;
+            if (isMatch) {
+                matches++;
+            }
             alignment.push({ pos: i + 1, target: aaShort, query: aaLong, match: isMatch });
         }
         for (let i = longLen; i < shortLen; i++) {
@@ -46,9 +65,9 @@ function findBestSubstringMatch(shortSeq, longSeq) {
         }
         return { start: 0, matches, alignment };
     }
-    let bestStart = 0,
-        bestMatches = -1,
-        bestAlignment = [];
+    let bestStart = 0;
+    let bestMatches = -1;
+    let bestAlignment = [];
     const maxStart = longLen - shortLen;
     for (let start = 0; start <= maxStart; start++) {
         let matches = 0;
@@ -57,7 +76,9 @@ function findBestSubstringMatch(shortSeq, longSeq) {
             const aaShort = shortSeq[i];
             const aaLong = longSeq[start + i];
             const isMatch = aaShort === aaLong;
-            if (isMatch) matches++;
+            if (isMatch) {
+                matches++;
+            }
             currentAlignment.push({ pos: i + 1, target: aaShort, query: aaLong, match: isMatch });
         }
         if (matches > bestMatches) {
@@ -70,30 +91,92 @@ function findBestSubstringMatch(shortSeq, longSeq) {
 }
 
 function buildAlignedSequence(alignment, type, plainText = false) {
-    let html = '';
-    if (!plainText) {
-        html =
-            "<span style=\"font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 1.05em; letter-spacing: 0.3px;\">";
-    }
+    let html = plainText ? '' : '<span class="aligned-seq">';
     alignment.forEach((item) => {
-        const aa = type === 'target' ? item.target : item.query;
-        if (item.match) {
+        const raw = type === 'target' ? item.target : item.query;
+        const aa = raw || '-';
+        if (plainText) {
             html += aa;
+        } else if (item.match) {
+            html += escapeHtml(aa);
         } else {
-            if (plainText) {
-                html += aa;
-            } else {
-                html += `<span class="diff-highlight">${aa}</span>`;
-            }
+            html += `<span class="diff-highlight">${escapeHtml(aa)}</span>`;
         }
     });
-    if (!plainText) html += '</span>';
+    if (!plainText) {
+        html += '</span>';
+    }
     return html;
+}
+
+/**
+ * 重置比对结果框与高亮状态
+ */
+export function resetComparison() {
+    window.lastComparison = null;
+    clearMatchHighlights();
+    const resultBox = document.querySelector('.result-box');
+    if (!resultBox) {
+        return;
+    }
+    resultBox.classList.remove('is-stale');
+    const jumpButton = document.getElementById('jumpToMatch');
+    if (jumpButton) jumpButton.disabled = true;
+    setWorkflowStage(getLastResults().length ? 2 : 1);
+    resultBox.innerHTML = `
+        <div class="result-summary result-placeholder">等待 DNA 与氨基酸序列</div>
+        <div class="result-hint">匹配结果会显示阅读框、链方向、位置和差异。</div>
+    `;
+}
+
+/**
+ * 当输入 DNA 序列变化时，标记现有比对结果为已过期
+ */
+export function markComparisonStale() {
+    clearMatchHighlights();
+    if (!window.lastComparison) {
+        return;
+    }
+    window.lastComparison = null;
+    const resultBox = document.querySelector('.result-box');
+    if (!resultBox) {
+        return;
+    }
+    resultBox.classList.add('is-stale');
+    const jumpButton = document.getElementById('jumpToMatch');
+    if (jumpButton) jumpButton.disabled = true;
+    const summary = resultBox.querySelector('.result-summary');
+    if (summary) {
+        summary.textContent = '⚠️ 序列已变更，请重新点击「开始比对」';
+    }
+}
+
+
+function getInputSequenceRange(frameIdx, aaStart, aaLength) {
+    const dnaInput = document.getElementById('dnaInput');
+    const dnaLength = dnaInput ? cleanSequence(dnaInput.value).length : 0;
+    const frameOffset = frameIdx % 3;
+    const firstBaseOnTranslatedStrand = frameOffset + aaStart * 3;
+    const nucleotideLength = aaLength * 3;
+
+    if (frameIdx < 3) {
+        return {
+            start: firstBaseOnTranslatedStrand + 1,
+            end: Math.min(dnaLength, firstBaseOnTranslatedStrand + nucleotideLength),
+        };
+    }
+
+    return {
+        start: Math.max(1, dnaLength - firstBaseOnTranslatedStrand - nucleotideLength + 1),
+        end: dnaLength - firstBaseOnTranslatedStrand,
+    };
 }
 
 export function runComparison() {
     const targetInput = document.querySelector('.compare-input');
-    if (!targetInput) return;
+    if (!targetInput) {
+        return;
+    }
     const targetSeq = cleanAASequence(targetInput.value);
     if (targetSeq.length === 0) {
         toast.warning('请在比对框中输入有效的氨基酸序列');
@@ -109,26 +192,26 @@ export function runComparison() {
     let manualLabel = null;
     const selectedRadio = document.querySelector('input[name="orfSelect"]:checked');
     if (selectedRadio && selectedRadio.value !== '') {
-        const idx = parseInt(selectedRadio.value);
+        const idx = parseInt(selectedRadio.value, 10);
         if (idx >= 0 && idx < frames.length) {
             selectedFrames = [frames[idx]];
             manualLabel = frames[idx].label;
         }
     }
 
-    let bestResult = null,
-        bestFrame = null,
-        bestFrameIdx = -1,
-        bestScore = -1,
-        bestSubStart = 0;
+    let bestResult = null;
+    let bestFrame = null;
+    let bestFrameIdx = -1;
+    let bestMatches = -1;
+    let bestSubStart = 0;
+    const tiedFrames = [];
 
     selectedFrames.forEach((frame) => {
         const { start, matches, alignment } = findBestSubstringMatch(targetSeq, frame.aaSequence);
         const matchPercent =
-            targetSeq.length > 0 ? ((matches / targetSeq.length) * 100).toFixed(1) : 0;
-        const matchRatio = parseFloat(matchPercent);
-        if (matchRatio > bestScore) {
-            bestScore = matchRatio;
+            targetSeq.length > 0 ? ((matches / targetSeq.length) * 100).toFixed(1) : '0.0';
+        if (matches > bestMatches) {
+            bestMatches = matches;
             bestResult = {
                 alignment,
                 matchCount: matches,
@@ -138,37 +221,67 @@ export function runComparison() {
             bestFrame = frame;
             bestFrameIdx = frames.indexOf(frame);
             bestSubStart = start;
+            tiedFrames.length = 0;
+        } else if (matches === bestMatches && matches > 0) {
+            tiedFrames.push(frame.label);
         }
     });
 
-    if (!bestFrame) return;
+    if (!bestFrame || !bestResult) {
+        return;
+    }
 
     const resultBox = document.querySelector('.result-box');
-    if (!resultBox) return;
+    if (!resultBox) {
+        return;
+    }
+    resultBox.classList.remove('is-stale');
 
-    const modeText = manualLabel ? `【手动选择：${manualLabel}】` : '【自动扫描】';
+    const modeText = manualLabel ? `【手动：${manualLabel}】` : '【自动扫描】';
+    const matchEnd = bestSubStart + Math.min(targetSeq.length, bestFrame.aaSequence.length);
+    const tieText =
+        tiedFrames.length > 0 ? `（另有 ${tiedFrames.length} 个框得分相同：${tiedFrames.join('、')}）` : '';
 
-    let alignmentHTML = '<div style="margin-top:8px; font-family: monospace; font-size:0.85em;">';
-    alignmentHTML += `<strong>目标片段：</strong> (长度 ${targetSeq.length})<br>`;
+    const matchedLength = Math.min(targetSeq.length, bestFrame.aaSequence.length);
+    const dnaRange = getInputSequenceRange(bestFrameIdx, bestSubStart, matchedLength);
+    const summaryText = `最佳匹配 ${modeText}：${bestFrame.label}，氨基酸 ${bestSubStart + 1}-${matchEnd} aa，输入序列 ${dnaRange.start}-${dnaRange.end} bp，匹配 ${bestResult.matchCount}/${bestResult.total} (${bestResult.percentage}%)${tieText}`;
+    const isExact = parseFloat(bestResult.percentage) >= 100;
+    const summaryIcon = isExact ? '✅' : '🔎';
+
+    let alignmentHTML = '<div class="alignment-block">';
+    alignmentHTML += `<strong>目标片段</strong> (长度 ${targetSeq.length} aa)：<br>`;
     alignmentHTML += buildAlignedSequence(bestResult.alignment, 'target');
-    alignmentHTML += `<br><strong>最佳匹配区域 (${bestFrame.label}，起始位置 ${bestSubStart + 1})：</strong><br>`;
+    alignmentHTML += `<br><strong>参考区域</strong> (${escapeHtml(bestFrame.label)}，位点 ${bestSubStart + 1}-${matchEnd})：<br>`;
     alignmentHTML += buildAlignedSequence(bestResult.alignment, 'query');
     alignmentHTML += '</div>';
 
     resultBox.innerHTML = `
-        <div class="result-summary">✅ 最佳匹配 ${modeText}：${bestFrame.label}，起始位置 ${bestSubStart + 1}，片段匹配度 ${bestResult.percentage}%</div>
+        <div class="match-result-heading">
+            <span class="match-state ${isExact ? 'exact' : 'review'}">${isExact ? '完全匹配' : '需复核'}</span>
+            <div class="result-summary">${summaryIcon} 连续片段匹配 ${escapeHtml(modeText)}${tieText ? ` ${escapeHtml(tieText)}` : ''}</div>
+        </div>
+        <div class="result-metrics">
+            <div><span>阅读框</span><strong>${escapeHtml(bestFrame.label)}</strong></div>
+            <div><span>氨基酸位置</span><strong>${bestSubStart + 1}–${matchEnd} aa</strong></div>
+            <div><span>输入序列位置</span><strong>${dnaRange.start}–${dnaRange.end} bp</strong></div>
+            <div><span>一致率</span><strong>${bestResult.percentage}%</strong></div>
+        </div>
+        <div class="result-hint coordinate-hint">碱基位置按清理后的输入序列计数（1-based）</div>
         ${alignmentHTML}
     `;
+    setWorkflowStage(3);
+    const jumpButton = document.getElementById('jumpToMatch');
+    if (jumpButton) jumpButton.disabled = false;
 
-    // 自动展开匹配框并高亮闪烁
+    // 展开并标记匹配阅读框，保留结果卡片在当前视野
     if (bestFrameIdx >= 0) {
         flashMatchingFrame(bestFrameIdx, bestSubStart, targetSeq.length);
     }
 
     window.lastComparison = {
-        summary: `最佳匹配 ${modeText}：${bestFrame.label}，起始位置 ${bestSubStart + 1}，片段匹配度 ${bestResult.percentage}%`,
-        targetLabel: `目标片段 (长度 ${targetSeq.length})`,
-        queryLabel: `最佳匹配区域 (${bestFrame.label}，起始位置 ${bestSubStart + 1})`,
+        summary: summaryText,
+        targetLabel: `目标片段 (长度 ${targetSeq.length} aa)`,
+        queryLabel: `参考区域 (${bestFrame.label}，位点 ${bestSubStart + 1}-${matchEnd})`,
         targetText: buildAlignedSequence(bestResult.alignment, 'target', true),
         queryText: buildAlignedSequence(bestResult.alignment, 'query', true),
         resultBoxRef: resultBox,
@@ -198,28 +311,32 @@ export function exportComparisonText() {
         });
 }
 
-export function exportComparisonImage() {
+export async function exportComparisonImage() {
     const comp = window.lastComparison;
     if (!comp || !comp.resultBoxRef) {
         toast.warning('请先进行比对');
         return;
     }
-    const element = comp.resultBoxRef;
-    html2canvas(element, {
-        backgroundColor: '#161c26',
-        scale: 2,
-    })
-        .then((canvas) => {
-            canvas.toBlob((blob) => {
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `比对结果_${new Date().toISOString().slice(0, 10)}.png`;
-                a.click();
-                URL.revokeObjectURL(url);
-            });
-        })
-        .catch((err) => {
-            toast.error('截图失败：' + err.message);
+    try {
+        const html2canvasFn = await loadHtml2Canvas();
+        const canvas = await html2canvasFn(comp.resultBoxRef, {
+            backgroundColor: '#f1f5f9',
+            scale: 2,
         });
+        canvas.toBlob((blob) => {
+            if (!blob) {
+                toast.error('截图生成失败');
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `比对结果_${new Date().toISOString().slice(0, 10)}.png`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success('截图已导出');
+        });
+    } catch (err) {
+        toast.error('截图失败：' + err.message);
+    }
 }

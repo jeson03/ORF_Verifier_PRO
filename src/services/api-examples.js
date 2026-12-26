@@ -3,54 +3,92 @@
 const ENSEMBL_API_BASE = 'https://rest.ensembl.org';
 
 /**
- * 根据基因名查询基因基本信息（坐标、链方向）
+ * 检测 Ensembl REST API 连通性
+ * @returns {Promise<boolean>}
+ */
+export async function checkEnsemblStatus() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+        const response = await fetch(`${ENSEMBL_API_BASE}/info/ping?content-type=application/json`, {
+            signal: controller.signal,
+        });
+        if (!response.ok) {
+            return false;
+        }
+        const data = await response.json();
+        return data.ping === 1;
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * 根据基因名查询基因及其编码转录本信息
  * @param {string} symbol - 基因名（如 TP53, BRCA1）
- * @returns {Promise<object>} { id, chrom, start, end, strand }
+ * @returns {Promise<object>} { id, chrom, start, end, strand, transcriptId }
  */
 export async function lookupGene(symbol) {
-    const url = `${ENSEMBL_API_BASE}/lookup/symbol/homo_sapiens/${symbol}?content-type=application/json`;
+    const encoded = encodeURIComponent(symbol.trim());
+    const url = `${ENSEMBL_API_BASE}/lookup/symbol/homo_sapiens/${encoded}?expand=1;content-type=application/json`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`基因 "${symbol}" 未找到`);
+    if (!response.ok) {
+        throw new Error(`基因 "${symbol}" 未找到`);
+    }
     const data = await response.json();
+    const transcripts = (data.Transcript || []).filter(
+        (t) => t.biotype === 'protein_coding' && t.Translation,
+    );
+    if (transcripts.length === 0) {
+        throw new Error(`基因 "${symbol}" 没有可用的蛋白质编码转录本`);
+    }
+    const canonical = transcripts.find((t) => t.is_canonical === 1);
+    const selected =
+        canonical ||
+        transcripts.reduce((best, t) =>
+            (t.Translation.length || 0) > (best.Translation.length || 0) ? t : best,
+        );
+
     return {
         id: data.id,
         chrom: data.seq_region_name,
         start: data.start,
         end: data.end,
         strand: data.strand === 1 ? '+' : '-',
+        transcriptId: selected.id,
     };
 }
 
 /**
- * 根据染色体坐标和链方向获取 DNA 序列
- * @param {string} chrom - 染色体名（如 17）
- * @param {number} start - 起始位置
- * @param {number} end - 结束位置
- * @param {string} strand - 链方向，1 为正链，-1 为反链
- * @returns {Promise<string>} DNA 序列
+ * 根据转录本 ID 获取剪接后的 CDS 序列
+ * @param {string} transcriptId - Ensembl 转录本 ID（如 ENST00000269305）
+ * @returns {Promise<string>} CDS DNA 序列
  */
-async function getSequence(chrom, start, end, strand) {
-    const strandParam = strand === '+' ? '1' : '-1';
-    const url = `${ENSEMBL_API_BASE}/sequence/region/homo_sapiens/${chrom}:${start}..${end}:${strandParam}?content-type=text/plain`;
+async function getTranscriptCDS(transcriptId) {
+    const url = `${ENSEMBL_API_BASE}/sequence/id/${encodeURIComponent(transcriptId)}?type=cds;content-type=text/plain`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error('序列获取失败');
+    if (!response.ok) {
+        throw new Error('CDS 序列获取失败');
+    }
     return response.text();
 }
 
 /**
- * 根据基因名获取编码序列（CDS）
- * 简化方案：获取基因的基因组区域，直接作为序列返回
+ * 根据基因名获取剪接后的编码序列（CDS）
+ * 优先选择 Ensembl canonical 转录本，否则选取最长蛋白质编码转录本
  * @param {string} symbol - 基因名
- * @returns {Promise<object>} { symbol, sequence, chrom, start, end, strand }
+ * @returns {Promise<object>} { symbol, sequence, transcriptId, chrom, start, end, strand }
  */
 export async function fetchGeneSequence(symbol) {
     const gene = await lookupGene(symbol);
-    // 获取基因区域的基因组序列（根据链方向获取正确的序列）
-    const sequence = await getSequence(gene.chrom, gene.start, gene.end, gene.strand);
+    const sequence = await getTranscriptCDS(gene.transcriptId);
 
     return {
-        symbol: symbol.toUpperCase(),
+        symbol: symbol.trim().toUpperCase(),
         sequence: sequence.replace(/[^ATCGatcg]/g, '').toUpperCase(),
+        transcriptId: gene.transcriptId,
         chrom: gene.chrom,
         start: gene.start,
         end: gene.end,
@@ -62,7 +100,7 @@ export async function fetchGeneSequence(symbol) {
  * 预置可下载的经典基因列表
  */
 export const REMOTE_EXAMPLES = [
-    { symbol: 'TP53', name: '🧬 TP53', desc: '抑癌基因p53，全长基因组序列，反链' },
+    { symbol: 'TP53', name: '🧬 TP53', desc: '抑癌基因 p53，标准 CDS，反链' },
     { symbol: 'BRCA1', name: '🎀 BRCA1', desc: '乳腺癌易感基因1' },
     { symbol: 'BRCA2', name: '🎀 BRCA2', desc: '乳腺癌易感基因2' },
     { symbol: 'EGFR', name: '🎯 EGFR', desc: '表皮生长因子受体，肺癌靶点' },

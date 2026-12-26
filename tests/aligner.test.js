@@ -1,55 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cleanAASequence } from '../src/core/dna-utils.js';
-
-// We need to test internal functions, but they're not exported.
-// For now we test through the public API: runComparison
-// Since runComparison requires DOM, we test findBestSubstringMatch logic inline.
-
-/**
- * Re-implementation of findBestSubstringMatch for testing purposes.
- * This mirrors the logic in src/core/aligner.js
- */
-function findBestSubstringMatch(shortSeq, longSeq) {
-    const shortLen = shortSeq.length;
-    const longLen = longSeq.length;
-    if (shortLen === 0 || longLen === 0) return { start: 0, matches: 0, alignment: [] };
-    if (shortLen >= longLen) {
-        const alignment = [];
-        let matches = 0;
-        for (let i = 0; i < longLen; i++) {
-            const aaShort = shortSeq[i] || '';
-            const aaLong = longSeq[i] || '';
-            const isMatch = aaShort === aaLong;
-            if (isMatch) matches++;
-            alignment.push({ pos: i + 1, target: aaShort, query: aaLong, match: isMatch });
-        }
-        for (let i = longLen; i < shortLen; i++) {
-            alignment.push({ pos: i + 1, target: shortSeq[i], query: '', match: false });
-        }
-        return { start: 0, matches, alignment };
-    }
-    let bestStart = 0,
-        bestMatches = -1,
-        bestAlignment = [];
-    const maxStart = longLen - shortLen;
-    for (let start = 0; start <= maxStart; start++) {
-        let matches = 0;
-        const currentAlignment = [];
-        for (let i = 0; i < shortLen; i++) {
-            const aaShort = shortSeq[i];
-            const aaLong = longSeq[start + i];
-            const isMatch = aaShort === aaLong;
-            if (isMatch) matches++;
-            currentAlignment.push({ pos: i + 1, target: aaShort, query: aaLong, match: isMatch });
-        }
-        if (matches > bestMatches) {
-            bestMatches = matches;
-            bestStart = start;
-            bestAlignment = currentAlignment;
-        }
-    }
-    return { start: bestStart, matches: bestMatches, alignment: bestAlignment };
-}
+import { findBestSubstringMatch } from '../src/core/aligner.js';
 
 describe('aligner - findBestSubstringMatch', () => {
     it('should return empty result for empty inputs', () => {
