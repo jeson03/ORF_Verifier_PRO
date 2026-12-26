@@ -136,13 +136,17 @@ function createToast(message, type) {
 }
 
 function dismissToast(el) {
-    if (el._dismissed) return;
+    if (el._dismissed) {
+        return;
+    }
     el._dismissed = true;
     clearTimeout(el._dismissTimer);
     el.style.opacity = '0';
     el.style.transform = 'translateX(40px)';
     setTimeout(() => {
-        if (el.parentNode) el.parentNode.removeChild(el);
+        if (el.parentNode) {
+            el.parentNode.removeChild(el);
+        }
     }, 300);
 }
 

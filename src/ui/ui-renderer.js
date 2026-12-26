@@ -20,11 +20,17 @@ export function setWorkflowStage(stage) {
 
 export function updateStats(aaLength, dnaLength) {
     const statNumbers = document.querySelectorAll('.guide-stat-num');
-    if (statNumbers[0]) statNumbers[0].textContent = aaLength.toLocaleString();
-    if (statNumbers[1]) statNumbers[1].textContent = dnaLength.toLocaleString();
+    if (statNumbers[0]) {
+        statNumbers[0].textContent = aaLength.toLocaleString();
+    }
+    if (statNumbers[1]) {
+        statNumbers[1].textContent = dnaLength.toLocaleString();
+    }
     const sequenceMeta = document.getElementById('sequenceMeta');
     if (sequenceMeta) {
-        sequenceMeta.textContent = dnaLength ? `${dnaLength.toLocaleString()} bp · ${aaLength.toLocaleString()} aa（最长框）` : '尚未输入序列';
+        sequenceMeta.textContent = dnaLength
+            ? `${dnaLength.toLocaleString()} bp · ${aaLength.toLocaleString()} aa（最长框）`
+            : '尚未输入序列';
     }
 
     const statusRight = document.querySelector('.statusbar span:last-child');
@@ -58,7 +64,9 @@ export function updateStatusLeft(text) {
  * @returns {string}
  */
 function getPreview(aaSeq, len = 80) {
-    if (aaSeq.length <= len) return aaSeq;
+    if (aaSeq.length <= len) {
+        return aaSeq;
+    }
     return aaSeq.slice(0, len) + '…';
 }
 
@@ -185,7 +193,9 @@ function toggleSingleFrame(rowDiv, collapseBtn) {
  */
 function toggleAllFrames(container) {
     const rows = container.querySelectorAll('.orf-row');
-    if (rows.length === 0) return;
+    if (rows.length === 0) {
+        return;
+    }
 
     // 判断当前状态：如果存在展开的，则全部折叠；否则全部展开
     const hasExpanded = Array.from(rows).some((row) => !row.classList.contains('collapsed'));
@@ -223,7 +233,9 @@ export function renderSixFrame(rawInput) {
     window.ORF.lastSixFrameResults = frames;
 
     const container = document.getElementById('translationCard');
-    if (!container) return;
+    if (!container) {
+        return;
+    }
 
     // 保存并重建 card 内容
     const titleDiv = container.querySelector('.card-title');
@@ -231,7 +243,9 @@ export function renderSixFrame(rawInput) {
     if (titleDiv) {
         // 移除旧的全局折叠按钮（防止重复）
         const oldBtn = titleDiv.querySelector('.orf-toggle-all');
-        if (oldBtn) oldBtn.remove();
+        if (oldBtn) {
+            oldBtn.remove();
+        }
 
         // 在标题上追加全局折叠按钮
         const toggleAllBtn = document.createElement('button');

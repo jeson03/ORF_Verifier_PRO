@@ -3,7 +3,7 @@ export function cleanSequence(input) {
 }
 
 export function cleanAASequence(input) {
-    return input.toUpperCase().replace(/[^A-Z\*]/g, '');
+    return input.toUpperCase().replace(/[^A-Z*]/g, '');
 }
 
 function getComplement(seq) {

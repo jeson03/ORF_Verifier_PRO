@@ -6,7 +6,9 @@ const ENSEMBL_BASE = 'https://rest.ensembl.org';
 async function lookupGeneId(symbol) {
     const url = `${ENSEMBL_BASE}/lookup/symbol/homo_sapiens/${symbol}?content-type=application/json`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`基因 "${symbol}" 未找到`);
+    if (!response.ok) {
+        throw new Error(`基因 "${symbol}" 未找到`);
+    }
     const data = await response.json();
     return data.id;
 }
@@ -14,11 +16,15 @@ async function lookupGeneId(symbol) {
 async function getLongestCodingTranscript(geneId) {
     const url = `${ENSEMBL_BASE}/overlap/id/${geneId}?feature=transcript;content-type=application/json`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error('获取转录本失败');
+    if (!response.ok) {
+        throw new Error('获取转录本失败');
+    }
     const transcripts = await response.json();
 
     const codingTranscripts = transcripts.filter((t) => t.biotype === 'protein_coding');
-    if (codingTranscripts.length === 0) throw new Error('该基因没有蛋白质编码转录本');
+    if (codingTranscripts.length === 0) {
+        throw new Error('该基因没有蛋白质编码转录本');
+    }
 
     let best = null;
     let maxCDSLength = 0;
@@ -42,11 +48,15 @@ async function getLongestCodingTranscript(geneId) {
 async function getCDSExons(transcriptId) {
     const url = `${ENSEMBL_BASE}/lookup/id/${transcriptId}?expand=1;content-type=application/json`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error('获取转录本详情失败');
+    if (!response.ok) {
+        throw new Error('获取转录本详情失败');
+    }
     const data = await response.json();
 
     const exons = data.Exon || [];
-    if (!data.Translation) throw new Error('该转录本没有翻译注释');
+    if (!data.Translation) {
+        throw new Error('该转录本没有翻译注释');
+    }
 
     const cdsStart = data.Translation.start;
     const cdsEnd = data.Translation.end;

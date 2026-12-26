@@ -114,7 +114,9 @@ describe('dna-utils', () => {
 
     describe('escapeHtml', () => {
         it('should escape HTML special characters', () => {
-            expect(escapeHtml('<script>"x"</script>')).toBe('&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
+            expect(escapeHtml('<script>"x"</script>')).toBe(
+                '&lt;script&gt;&quot;x&quot;&lt;/script&gt;',
+            );
         });
     });
 });

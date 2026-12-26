@@ -121,7 +121,9 @@ export function resetComparison() {
     }
     resultBox.classList.remove('is-stale');
     const jumpButton = document.getElementById('jumpToMatch');
-    if (jumpButton) jumpButton.disabled = true;
+    if (jumpButton) {
+        jumpButton.disabled = true;
+    }
     setWorkflowStage(getLastResults().length ? 2 : 1);
     resultBox.innerHTML = `
         <div class="result-summary result-placeholder">等待 DNA 与氨基酸序列</div>
@@ -144,13 +146,14 @@ export function markComparisonStale() {
     }
     resultBox.classList.add('is-stale');
     const jumpButton = document.getElementById('jumpToMatch');
-    if (jumpButton) jumpButton.disabled = true;
+    if (jumpButton) {
+        jumpButton.disabled = true;
+    }
     const summary = resultBox.querySelector('.result-summary');
     if (summary) {
         summary.textContent = '⚠️ 序列已变更，请重新点击「开始比对」';
     }
 }
-
 
 function getInputSequenceRange(frameIdx, aaStart, aaLength) {
     const dnaInput = document.getElementById('dnaInput');
@@ -240,7 +243,9 @@ export function runComparison() {
     const modeText = manualLabel ? `【手动：${manualLabel}】` : '【自动扫描】';
     const matchEnd = bestSubStart + Math.min(targetSeq.length, bestFrame.aaSequence.length);
     const tieText =
-        tiedFrames.length > 0 ? `（另有 ${tiedFrames.length} 个框得分相同：${tiedFrames.join('、')}）` : '';
+        tiedFrames.length > 0
+            ? `（另有 ${tiedFrames.length} 个框得分相同：${tiedFrames.join('、')}）`
+            : '';
 
     const matchedLength = Math.min(targetSeq.length, bestFrame.aaSequence.length);
     const dnaRange = getInputSequenceRange(bestFrameIdx, bestSubStart, matchedLength);
@@ -271,7 +276,9 @@ export function runComparison() {
     `;
     setWorkflowStage(3);
     const jumpButton = document.getElementById('jumpToMatch');
-    if (jumpButton) jumpButton.disabled = false;
+    if (jumpButton) {
+        jumpButton.disabled = false;
+    }
 
     // 展开并标记匹配阅读框，保留结果卡片在当前视野
     if (bestFrameIdx >= 0) {

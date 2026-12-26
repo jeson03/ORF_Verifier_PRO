@@ -10,9 +10,12 @@ export async function checkEnsemblStatus() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
-        const response = await fetch(`${ENSEMBL_API_BASE}/info/ping?content-type=application/json`, {
-            signal: controller.signal,
-        });
+        const response = await fetch(
+            `${ENSEMBL_API_BASE}/info/ping?content-type=application/json`,
+            {
+                signal: controller.signal,
+            },
+        );
         if (!response.ok) {
             return false;
         }

@@ -6,11 +6,7 @@ import {
     countMainChromosomes,
 } from './services/fasta-loader.js';
 import { fetchGeneCDS } from './services/gene-fetcher.js';
-import {
-    fetchGeneSequence,
-    checkEnsemblStatus,
-    REMOTE_EXAMPLES,
-} from './services/api-examples.js';
+import { fetchGeneSequence, checkEnsemblStatus, REMOTE_EXAMPLES } from './services/api-examples.js';
 import { saveHistory, getHistory, deleteHistory, clearHistory } from './services/history.js';
 import {
     runComparison,
@@ -109,7 +105,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const loadPairExampleBtn = document.getElementById('loadPairExample');
     loadPairExampleBtn.addEventListener('click', () => {
-        if (!loadExample('tp53')) return;
+        if (!loadExample('tp53')) {
+            return;
+        }
         document.querySelector('.compare-input').value = TP53_DEMO_PEPTIDE;
         toast.info('已载入 TP53 DNA 与对应氨基酸片段，点击「定位片段」查看结果');
     });
@@ -202,7 +200,9 @@ document.addEventListener('DOMContentLoaded', () => {
             );
             remoteStatus.textContent = `✅ 已加载 ${result.symbol} CDS（${result.transcriptId}，${result.sequence.length.toLocaleString()} bp）`;
             remoteStatus.style.color = '#059669';
-            toast.success(`已加载 ${result.symbol} CDS（${result.sequence.length.toLocaleString()} bp）`);
+            toast.success(
+                `已加载 ${result.symbol} CDS（${result.sequence.length.toLocaleString()} bp）`,
+            );
             return true;
         } catch (err) {
             remoteStatus.textContent = '❌ ' + err.message;

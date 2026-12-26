@@ -81,14 +81,18 @@ export function parseFAI(text) {
 export function countMainChromosomes(faiIndex) {
     let count = 0;
     for (const name of faiIndex.keys()) {
-        if (MAIN_CHROMOSOMES.has(name)) count++;
+        if (MAIN_CHROMOSOMES.has(name)) {
+            count++;
+        }
     }
     return count || faiIndex.size; // 如果没匹配到，退回显示总数
 }
 
 export function parseCoordinate(input) {
-    const match = input.trim().match(/^(.+?):(\d+)[.\-]{1,2}(\d+)$/);
-    if (!match) return null;
+    const match = input.trim().match(/^(.+?):(\d+)[-.]{1,2}(\d+)$/);
+    if (!match) {
+        return null;
+    }
     return {
         chrom: match[1],
         start: parseInt(match[2]),
@@ -104,15 +108,21 @@ export function parseCoordinate(input) {
  */
 function findChromosomeEntry(faiIndex, chrom) {
     // 尝试完全匹配
-    if (faiIndex.has(chrom)) return faiIndex.get(chrom);
+    if (faiIndex.has(chrom)) {
+        return faiIndex.get(chrom);
+    }
 
     // 尝试添加 'chr' 前缀
     const withChr = 'chr' + chrom.replace(/^chr/i, '');
-    if (faiIndex.has(withChr)) return faiIndex.get(withChr);
+    if (faiIndex.has(withChr)) {
+        return faiIndex.get(withChr);
+    }
 
     // 尝试去掉 'chr' 前缀
     const withoutChr = chrom.replace(/^chr/i, '');
-    if (faiIndex.has(withoutChr)) return faiIndex.get(withoutChr);
+    if (faiIndex.has(withoutChr)) {
+        return faiIndex.get(withoutChr);
+    }
 
     // 都找不到则返回 null
     return null;

@@ -12,7 +12,9 @@ export function translateFrame(dna, frame) {
 
 export function generateSixFrames(rawInput) {
     const dna = cleanSequence(rawInput);
-    if (dna.length === 0) return { dna, frames: [] };
+    if (dna.length === 0) {
+        return { dna, frames: [] };
+    }
 
     const reverseDna = reverseComplement(dna);
     const frames = [
